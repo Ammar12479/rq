@@ -1,0 +1,956 @@
+ <!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🚗 متجر قطع الغيار</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  body {
+    font-family: 'Cairo', sans-serif;
+    background: linear-gradient(to bottom right, #1f2937, #374151);
+    color: #f3f4f6;
+  }
+  .bg-card {
+    background: #111827;
+    border: 1px solid #374151;
+  }
+  .card-hover {
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+  }
+  .card-hover:hover {
+    transform: translateY(-5px) scale(1.03);
+    box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+    cursor: pointer;
+  }
+  .modal-overlay {
+    backdrop-filter: blur(5px);
+  }
+  .toast {
+    animation: fadein 0.5s, fadeout 0.5s 2.5s;
+  }
+  @keyframes fadein {
+    from {bottom: -50px; opacity: 0;}
+    to {bottom: 30px; opacity: 1;}
+  }
+  @keyframes fadeout {
+    from {bottom: 30px; opacity: 1;}
+    to {bottom: -50px; opacity: 0;}
+  }
+</style>
+</head>
+<body class="min-h-screen flex flex-col text-white">
+
+<!-- شريط التنقل (تمت إضافة زر طلب قطعة غير متوفرة) -->
+<nav class="bg-gray-900 shadow-xl border-b border-gray-700">
+  <div class="container mx-auto flex justify-between items-center p-4">
+    <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-cyan-400">🚗 متجر قطع الغيار</h1>
+    <div class="space-x-4 space-x-reverse flex items-center">
+      <button id="search-nav-button" onclick="togglePage('search-page')" class="text-lg hover:text-blue-400 transition-colors">البحث</button>
+      <button id="catalog-nav-button" onclick="togglePage('all-parts-page')" class="text-lg hover:text-blue-400 transition-colors">الكتالوج</button>
+      <button id="admin-nav-button" onclick="togglePage('admin-page')" class="text-lg hover:text-blue-400 transition-colors hidden">إضافة منتج</button>
+      <button onclick="togglePage('orders-page')" class="text-lg hover:text-blue-400 transition-colors">طلباتي</button>
+      <button id="change-password-nav-button" onclick="togglePage('change-password-page')" class="text-lg hover:text-blue-400 transition-colors hidden">تغيير كلمة السر</button>
+      <!-- الزر الجديد لطلب قطعة غير متوفرة -->
+      <button id="request-part-nav-button" onclick="openCustomRequestModal()" class="text-lg bg-red-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-700 transition-colors hidden">طلب قطعة غير متوفرة</button>
+      <!-- زر تبديل وضع المدير -->
+      <button onclick="toggleAdminView()" class="bg-purple-600 text-white text-sm font-bold py-2 px-4 rounded-lg hover:bg-purple-700 transition-colors mr-4">تبديل وضع المدير</button>
+    </div>
+  </div>
+</nav>
+
+<!-- رسالة وضع المدير -->
+<div id="admin-banner" class="bg-yellow-600 text-white text-center py-2 px-4 text-sm font-bold hidden">
+  ⚠️ أنت الآن في وضع المدير
+</div>
+
+<!-- صفحة البحث -->
+<section id="search-page" class="container mx-auto p-6 flex-grow">
+  <div class="bg-card rounded-xl shadow-lg p-8 border border-gray-700">
+    <h2 class="text-4xl font-bold text-center mb-6 text-blue-400">🔍 ابحث عن قطعة غيار سيارتك</h2>
+    <p class="text-center text-gray-400 mb-8">اختر سيارتك من القوائم أدناه لعرض كل القطع المتوافقة.</p>
+    
+    <!-- خيارات البحث بتفاصيل السيارة -->
+    <div class="grid md:grid-cols-3 gap-6">
+      <div>
+        <label class="block text-gray-400 mb-2">بلد المنشأ</label>
+        <select id="country-select" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="">اختر...</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-gray-400 mb-2">ماركة السيارة</label>
+        <select id="brand-select" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500" disabled>
+          <option value="">اختر...</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-gray-400 mb-2">موديل السيارة</label>
+        <select id="model-select" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500" disabled>
+          <option value="">اختر...</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- عرض النتائج -->
+  <div id="parts-list" class="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 mt-8"></div>
+  <!-- زر طلب قطعة غير متوفرة يظهر فقط عند عدم وجود نتائج -->
+  <p id="no-parts-message" class="text-center text-gray-500 mt-8 hidden">لا توجد نتائج.
+    <button onclick="openCustomRequestModal()" class="text-red-400 underline hover:text-red-300 font-bold">طلب قطعة غير متوفرة</button>
+  </p>
+</section>
+
+<!-- صفحة الكتالوج الجديدة -->
+<section id="all-parts-page" class="container mx-auto p-6 hidden flex-grow">
+  <div class="bg-card rounded-xl shadow-lg p-8 border border-gray-700">
+    <h2 class="text-4xl font-bold text-center mb-6 text-cyan-400">📖 كتالوج قطع الغيار</h2>
+    <p class="text-center text-gray-400 mb-8">تصفح جميع المنتجات أو ابحث باسم القطعة.</p>
+    
+    <!-- البحث باسم القطعة -->
+    <div>
+      <h3 class="text-xl font-bold mb-4 text-center text-cyan-400">البحث باسم القطعة</h3>
+      <input id="part-search-input" type="text" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-cyan-500" placeholder="مثال: فلتر زيت">
+    </div>
+  </div>
+
+  <div id="all-parts-list" class="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 mt-8"></div>
+  <p id="no-parts-catalog-message" class="text-center text-gray-500 mt-8 hidden">لم تتم إضافة أي قطع بعد.</p>
+</section>
+
+<!-- صفحة إضافة منتج (المدير) -->
+<section id="admin-page" class="container mx-auto p-6 hidden flex-grow">
+  <h2 class="text-4xl font-bold text-center mb-8 text-green-400">⚙️ إضافة قطعة جديدة</h2>
+  <form id="add-part-form" class="bg-card p-8 rounded-xl shadow-lg border border-gray-700 max-w-2xl mx-auto space-y-6">
+    <div class="grid md:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-gray-400 mb-1">بلد المنشأ</label>
+        <select id="admin-country" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+      </div>
+      <div>
+        <label class="block text-gray-400 mb-1">ماركة السيارة</label>
+        <div class="relative">
+          <select id="admin-brand-select" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500" disabled>
+            <option value="">اختر...</option>
+          </select>
+          <input id="admin-brand-input" type="text" class="absolute inset-0 w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 hidden" placeholder="أدخل ماركة جديدة">
+        </div>
+      </div>
+    </div>
+    <div>
+      <label class="block text-gray-400 mb-1">موديل السيارة</label>
+      <div class="relative">
+        <select id="admin-model-select" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500" disabled>
+          <option value="">اختر...</option>
+        </select>
+        <input id="admin-model-input" type="text" class="absolute inset-0 w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 hidden" placeholder="أدخل موديل جديد">
+      </div>
+    </div>
+    <div>
+      <label class="block text-gray-400 mb-1">اسم القطعة</label>
+      <input id="admin-part-name" type="text" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    </div>
+    <div>
+      <label class="block text-gray-400 mb-1">وصف القطعة</label>
+      <textarea id="admin-part-description" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500" rows="4" placeholder="وصف تفصيلي للمنتج..."></textarea>
+    </div>
+    <div>
+      <label class="block text-gray-400 mb-1">السعر</label>
+      <input id="admin-part-price" type="number" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    </div>
+    <div>
+      <label class="block text-gray-400 mb-1">صورة القطعة</label>
+      <input id="admin-part-image" type="file" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    </div>
+    <div class="flex space-x-4 space-x-reverse mt-6">
+      <button type="submit" class="w-full bg-green-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-green-700 transition-colors">إضافة القطعة</button>
+      <button type="button" onclick="resetAdminForm()" class="w-full bg-gray-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-gray-700 transition-colors">إعادة إدخال البيانات</button>
+    </div>
+  </form>
+</section>
+
+<!-- صفحة تغيير كلمة السر (المدير) -->
+<section id="change-password-page" class="container mx-auto p-6 hidden flex-grow">
+    <h2 class="text-4xl font-bold text-center mb-8 text-yellow-400">🔑 تغيير كلمة السر</h2>
+    <form id="change-password-form" class="bg-card p-8 rounded-xl shadow-lg border border-gray-700 max-w-2xl mx-auto space-y-6">
+        <div>
+            <label class="block text-gray-400 mb-1">كلمة السر الحالية</label>
+            <input id="current-password" type="password" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div>
+            <label class="block text-gray-400 mb-1">كلمة السر الجديدة</label>
+            <input id="new-password" type="password" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div>
+            <label class="block text-gray-400 mb-1">تأكيد كلمة السر الجديدة</label>
+            <input id="confirm-new-password" type="password" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <button type="submit" class="w-full bg-yellow-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-yellow-700 transition-colors">تأكيد التغيير</button>
+    </form>
+</section>
+
+<!-- صفحة طلباتي -->
+<section id="orders-page" class="container mx-auto p-6 hidden flex-grow">
+  <h2 class="text-4xl font-bold text-center mb-8 text-purple-400">📦 طلباتي</h2>
+  <div id="orders-list" class="space-y-6"></div>
+</section>
+
+<!-- نافذة إدخال كلمة السر -->
+<div id="password-modal" class="fixed inset-0 bg-black bg-opacity-70 modal-overlay hidden items-center justify-center z-50">
+    <div class="bg-card p-8 rounded-xl shadow-2xl w-96 border border-gray-700">
+        <h3 class="text-2xl font-bold mb-4 text-purple-400">🔒 أدخل كلمة السر</h3>
+        <input id="password-input" type="password" placeholder="كلمة السر" class="w-full p-3 border-gray-700 rounded-lg bg-gray-800 text-gray-300 mb-6 focus:outline-none focus:ring-2 focus:ring-purple-500">
+        <div class="flex justify-between space-x-4 space-x-reverse">
+            <button onclick="checkPassword()" class="flex-1 bg-purple-600 text-white font-bold py-3 rounded-lg hover:bg-purple-700 transition-colors">تأكيد</button>
+            <button onclick="closePasswordModal()" class="flex-1 bg-gray-600 text-white font-bold py-3 rounded-lg hover:bg-gray-700 transition-colors">إلغاء</button>
+        </div>
+    </div>
+</div>
+
+<!-- نافذة الطلب العام -->
+<div id="order-modal" class="fixed inset-0 bg-black bg-opacity-70 modal-overlay hidden items-center justify-center z-50">
+  <div class="bg-card p-8 rounded-xl shadow-2xl w-96 border border-gray-700">
+    <h3 class="text-2xl font-bold mb-4 text-blue-400">📝 إتمام الطلب</h3>
+    <input id="buyer-name" type="text" placeholder="الاسم" class="w-full p-3 border-gray-700 rounded-lg bg-gray-800 text-gray-300 mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    <input id="buyer-phone" type="text" placeholder="رقم الهاتف" class="w-full p-3 border-gray-700 rounded-lg bg-gray-800 text-gray-300 mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    <input id="buyer-address" type="text" placeholder="العنوان" class="w-full p-3 border-gray-700 rounded-lg bg-gray-800 text-gray-300 mb-6 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    <div class="flex justify-between space-x-4 space-x-reverse">
+      <button onclick="confirmOrder()" class="flex-1 bg-blue-600 text-white font-bold py-3 rounded-lg hover:bg-blue-700 transition-colors">تأكيد</button>
+      <button onclick="closeOrderModal()" class="flex-1 bg-gray-600 text-white font-bold py-3 rounded-lg hover:bg-gray-700 transition-colors">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- نافذة طلب قطعة غير متوفرة -->
+<div id="custom-request-modal" class="fixed inset-0 bg-black bg-opacity-70 modal-overlay hidden items-center justify-center z-50">
+  <div class="bg-card p-8 rounded-xl shadow-2xl w-96 border border-gray-700">
+    <div class="flex justify-between items-center mb-4">
+      <h3 class="text-2xl font-bold text-blue-400">📩 طلب قطعة غير متوفرة</h3>
+    </div>
+    <input id="custom-name" type="text" placeholder="اسمك" class="w-full p-3 border-gray-700 rounded-lg bg-gray-800 text-gray-300 mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    <input id="custom-phone" type="text" placeholder="رقم الهاتف" class="w-full p-3 border-gray-700 rounded-lg bg-gray-800 text-gray-300 mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    <textarea id="custom-desc" placeholder="وصف القطعة المطلوبة" class="w-full p-3 border-gray-700 rounded-lg bg-gray-800 text-gray-300 mb-6 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+    <input id="custom-image" type="file" class="w-full p-3 rounded-lg bg-gray-800 border-gray-700 text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    <div class="flex justify-between space-x-4 space-x-reverse">
+      <button onclick="submitCustomRequest()" class="flex-1 bg-blue-600 text-white font-bold py-3 rounded-lg hover:bg-blue-700 transition-colors">إرسال</button>
+      <button onclick="closeCustomRequestModal()" class="flex-1 bg-gray-600 text-white font-bold py-3 rounded-lg hover:bg-gray-700 transition-colors">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- نافذة عرض الوصف (جديدة) -->
+<div id="description-modal" class="fixed inset-0 bg-black bg-opacity-70 modal-overlay hidden items-center justify-center z-50">
+  <div class="bg-card p-8 rounded-xl shadow-2xl w-96 border border-gray-700">
+    <div class="flex justify-between items-center mb-4">
+      <h3 id="description-modal-title" class="text-2xl font-bold text-cyan-400"></h3>
+      <button onclick="closeDescriptionModal()" class="text-gray-400 hover:text-gray-200 text-3xl">&times;</button>
+    </div>
+    <p id="description-modal-text" class="text-gray-300 text-lg leading-relaxed"></p>
+    <div class="mt-6 text-center">
+      <button onclick="closeDescriptionModal()" class="bg-gray-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-gray-700 transition-colors">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<!-- الفوتر الجديد -->
+<footer class="bg-gray-950 border-t border-gray-700 text-gray-400 py-6 mt-auto">
+  <div class="container mx-auto flex flex-col md:flex-row items-center justify-between px-6">
+    
+    <!-- معلومات الاتصال -->
+    <div class="flex flex-col items-center md:items-start mb-4 md:mb-0">
+      <p class="text-lg font-bold text-white mb-2">تواصل معنا</p>
+      <div class="flex space-x-4 space-x-reverse">
+        <a href="#" class="hover:text-blue-400 transition-colors">
+          <svg class="w-6 h-6 fill-current" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07c3.252.148 4.772 1.673 4.92 4.92.058 1.265.07 1.645.07 4.85s-.012 3.584-.07 4.85c-.148 3.25-1.673 4.772-4.92 4.92-1.265.058-1.645.07-4.85.07s-3.584-.012-4.85-.07c-3.25-.148-4.772-1.673-4.92-4.92-.058-1.265-.07-1.645-.07-4.85s.012-3.584.07-4.85c.148-3.25 1.673-4.772 4.92-4.92 1.265-.058 1.645-.07 4.85-.07zm0-2.163c-3.259 0-3.666.014-4.942.072-4.35 0-5.918 1.583-6.046 6.046-.058 1.276-.072 1.683-.072 4.942s.014 3.666.072 4.942c.128 4.463 1.696 6.046 6.046 6.046 1.276.058 1.683.072 4.942.072s3.666-.014 4.942-.072c4.35-.128 5.918-1.696 6.046-6.046.058-1.276.072-1.683.072-4.942s-.014-3.666-.072-4.942c-.128-4.35-1.696-5.918-6.046-6.046-1.276-.058-1.683-.072-4.942-.072zM12 6.551c-3.013 0-5.459 2.446-5.459 5.459s2.446 5.459 5.459 5.459 5.459-2.446 5.459-5.459-2.446-5.459-5.459-5.459zm0 8.946c-1.928 0-3.487-1.559-3.487-3.487s1.559-3.487 3.487-3.487 3.487 1.559 3.487 3.487-1.559 3.487-3.487 3.487zM18.441 5.91c-.538 0-.974.436-.974.974s.436.974.974.974h.01c.538 0 .974-.436.974-.974s-.436-.974-.974-.974z"/></svg>
+        </a>
+        <a href="#" class="hover:text-blue-400 transition-colors">
+          <svg class="w-6 h-6 fill-current" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12c0 4.2 2.583 7.766 6.222 9.071-.478-.601-.823-1.288-.99-2.029-.168-.742-.23-1.52-.18-2.302.09-.784.34-1.53.743-2.213.403-.683.98-1.26 1.702-1.745-.04-.04-.08-.07-.12-.11-.79-.79-1.22-1.85-1.22-2.98 0-2.22 1.81-4.03 4.03-4.03 1.15 0 2.21.49 2.95 1.25.96-.2 1.95-.37 2.98-.56-.32.99-.49 2.1-.5 3.25-.01 1.15.11 2.29.35 3.39-.17.06-.35.13-.53.2-.82-.28-1.63-.44-2.45-.49-.82-.05-1.63.02-2.4.24-.77.22-1.48.59-2.1.99-.62.4-1.12.91-1.5 1.54-.38.63-.58 1.34-.58 2.08 0 1.09.43 2.11 1.22 2.87 0 .04.04.08.08.12.79.79 1.85 1.22 2.98 1.22 2.22 0 4.03-1.81 4.03-4.03 0-1.15-.49-2.21-1.25-2.95-.96.2-1.95.37-2.98.56.32-.99.49-2.1.5-3.25.01-1.15-.11-2.29-.35-3.39.17-.06.35.13.53.2-.82-.28-1.63-.44-2.45-.49-.82-.05-1.63.02-2.4.24-.77.22-1.48.59-2.1.99-.62.4-1.12.91-1.5 1.54-.38.63-.58 1.34-.58 2.08 0 1.09.43 2.11 1.22 2.87z"/></svg>
+        </a>
+      </div>
+    </div>
+    
+    <!-- حقوق النشر -->
+    <div class="text-center mb-4 md:mb-0">
+      <p class="text-gray-500 text-sm">© 2024 جميع الحقوق محفوظة - م. مروان مصطفى</p>
+    </div>
+    
+    <!-- زر العودة للأعلى -->
+    <div class="flex justify-center">
+      <button onclick="scrollToTop()" class="bg-blue-600 text-white p-3 rounded-full hover:bg-blue-700 transition-colors shadow-lg">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18"></path></svg>
+      </button>
+    </div>
+    
+  </div>
+</footer>
+
+<script>
+  // حالة المستخدم: هل هو مدير أم لا
+  let isAdmin = false;
+  // كلمة السر الافتراضية للمدير
+  let adminPassword = '1234';
+
+  // قاعدة البيانات المحدثة
+  const database = {
+    countries: { korean: "كوري", japanese: "ياباني", german: "ألماني", american: "أمريكي" },
+    brands: {
+      korean: ["هيونداي", "كيا", "سانج يونج", "دايو"],
+      japanese: ["تويوتا", "نيسان", "هوندا", "مازدا", "سوبارو"],
+      german: ["مرسيدس", "بي إم دبليو", "أودي", "فولكس فاجن", "بورشه"],
+      american: ["فورد", "شيفروليه", "جيب", "دودج", "كرايسلر"]
+    },
+    models: {
+      "هيونداي": ["أكسنت", "إلنترا", "سوناتا", "توسان", "سانتا في"],
+      "كيا": ["سيراتو", "سبورتاج", "ريو", "سول", "سورينتو"],
+      "سانج يونج": ["تيفولي", "كوراندو", "ريكسون"],
+      "دايو": ["لانوس", "نوبيرا", "جوليت"],
+      "تويوتا": ["كورولا", "كامري", "راش", "فورتشنر", "لاند كروزر"],
+      "نيسان": ["صني", "سنترا", "قشقاي", "باترول", "إكس-تريل"],
+      "هوندا": ["سيفيك", "أكورد", "CR-V", "HR-V"],
+      "مازدا": ["مازدا 3", "مازدا 6", "CX-5"],
+      "سوبارو": ["إمبريزا", "فوريستر"],
+      "مرسيدس": ["C-Class", "E-Class", "S-Class", "GLC", "GLE"],
+      "بي إم دبليو": ["الفئة الثالثة", "الفئة الخامسة", "X3", "X5"],
+      "أودي": ["A3", "A4", "Q5", "Q7"],
+      "فولكس فاجن": ["جولف", "باسات", "تيجوان"],
+      "بورشه": ["911", "كايين", "ماكان"],
+      "فورد": ["فوكس", "إسكيب", "فيوجن", "إكسبيديشن", "موستانج"],
+      "شيفروليه": ["أفيو", "كروز", "ماليبو", "كابتيفا", "سيلفرادو"],
+      "جيب": ["رانجلر", "جراند شيروكي", "كومباس"],
+      "دودج": ["تشارجر", "دورانجو", "تشالنجر"],
+      "كرايسلر": ["300C", "باسيفيكا"]
+    },
+    parts: [],
+    orders: []
+  };
+
+  // العناصر
+  const pages = {
+    "search-page": document.getElementById("search-page"),
+    "all-parts-page": document.getElementById("all-parts-page"),
+    "admin-page": document.getElementById("admin-page"),
+    "change-password-page": document.getElementById("change-password-page"),
+    "orders-page": document.getElementById("orders-page")
+  };
+  const adminBanner = document.getElementById("admin-banner"); // عنصر رسالة المدير الجديد
+  const searchNavButton = document.getElementById("search-nav-button");
+  const catalogNavButton = document.getElementById("catalog-nav-button");
+  const adminNavButton = document.getElementById("admin-nav-button");
+  const changePasswordNavButton = document.getElementById("change-password-nav-button");
+  const requestPartNavButton = document.getElementById("request-part-nav-button"); // الزر الجديد
+  const passwordModal = document.getElementById("password-modal");
+  const passwordInput = document.getElementById("password-input");
+
+  // دالة تحديث واجهة المستخدم بناءً على صلاحيات المدير
+  function updateUI() {
+    if (isAdmin) {
+      adminNavButton.classList.remove("hidden");
+      changePasswordNavButton.classList.remove("hidden");
+      searchNavButton.classList.add("hidden");
+      catalogNavButton.classList.remove("hidden"); // الكتالوج مرئي للمدير أيضاً
+      requestPartNavButton.classList.add("hidden"); // إخفاء الزر للمدير
+      adminBanner.classList.remove("hidden");
+    } else {
+      adminNavButton.classList.add("hidden");
+      changePasswordNavButton.classList.add("hidden");
+      searchNavButton.classList.remove("hidden");
+      catalogNavButton.classList.remove("hidden");
+      requestPartNavButton.classList.remove("hidden"); // إظهار الزر للمستخدم العادي
+      adminBanner.classList.add("hidden");
+      if (pages["admin-page"].classList.contains("hidden") === false || pages["change-password-page"].classList.contains("hidden") === false) {
+        togglePage("search-page");
+      }
+    }
+  }
+
+  // دالة تبديل وضع المدير
+  function toggleAdminView() {
+    if (!isAdmin) {
+        passwordModal.classList.remove('hidden');
+        passwordInput.value = '';
+        passwordInput.focus();
+    } else {
+        isAdmin = false;
+        updateUI();
+        showToast("تم تعطيل وضع المدير");
+    }
+  }
+
+  // دوال نافذة كلمة السر
+  function closePasswordModal() {
+    passwordModal.classList.add('hidden');
+    passwordInput.value = '';
+  }
+
+  function checkPassword() {
+    if (passwordInput.value === adminPassword) {
+        isAdmin = true;
+        closePasswordModal();
+        updateUI();
+        togglePage('admin-page');
+        showToast("تم تفعيل وضع المدير بنجاح!");
+    } else {
+        showToast("كلمة السر غير صحيحة.", 'error');
+    }
+  }
+
+  // دالة تغيير كلمة السر
+  document.getElementById("change-password-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const currentPass = document.getElementById("current-password").value;
+      const newPass = document.getElementById("new-password").value;
+      const confirmNewPass = document.getElementById("confirm-new-password").value;
+
+      if (currentPass !== adminPassword) {
+          showToast("كلمة السر الحالية غير صحيحة.", 'error');
+          return;
+      }
+      if (newPass.length < 4) {
+          showToast("يجب أن تتكون كلمة السر الجديدة من 4 أحرف على الأقل.", 'error');
+          return;
+      }
+      if (newPass !== confirmNewPass) {
+          showToast("كلمة السر الجديدة وتأكيدها غير متطابقتين.", 'error');
+          return;
+      }
+
+      adminPassword = newPass;
+      showToast("تم تغيير كلمة السر بنجاح ✅");
+      e.target.reset();
+  });
+
+  // دالة التبديل بين الصفحات
+  function togglePage(id) {
+    if (id === 'admin-page' && !isAdmin) {
+      showToast("لا تملك الصلاحية للوصول إلى هذه الصفحة.", 'error');
+      return;
+    }
+    Object.values(pages).forEach(p => p.classList.add("hidden"));
+    pages[id].classList.remove("hidden");
+    if (id === "orders-page") displayOrders();
+    if (id === "all-parts-page") displayAllParts();
+    if (id === "search-page") displayParts();
+  }
+
+  // دالة إظهار الإشعارات
+  function showToast(message, type = 'success') {
+    const toast = document.createElement('div');
+    toast.className = `fixed bottom-8 left-1/2 -translate-x-1/2 p-4 rounded-lg shadow-xl text-center text-white z-[100] toast`;
+    if (type === 'success') {
+      toast.classList.add('bg-green-600');
+    } else if (type === 'error') {
+      toast.classList.add('bg-red-600');
+    }
+    toast.innerText = message;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+  }
+
+  // ملء قوائم الدول
+  function populateCountrySelects(){
+    [document.getElementById("country-select"), document.getElementById("admin-country")].forEach(sel=>{
+      sel.innerHTML="<option value=''>اختر...</option>";
+      for(let c in database.countries){
+        sel.innerHTML+=`<option value="${c}">${database.countries[c]}</option>`;
+      }
+    });
+  }
+  populateCountrySelects();
+
+  // معالجة تغييرات قوائم البحث (باسم السيارة)
+  document.getElementById("country-select").addEventListener("change",()=>{
+    const val=document.getElementById("country-select").value;
+    const brandSelect=document.getElementById("brand-select");
+    brandSelect.innerHTML="<option value=''>اختر...</option>";
+    brandSelect.disabled=!val;
+    if(val){
+      database.brands[val].forEach(b=>{
+        brandSelect.innerHTML+=`<option value="${b}">${b}</option>`;
+      });
+    }
+    displayParts();
+  });
+
+  document.getElementById("brand-select").addEventListener("change",()=>{
+    const val=document.getElementById("brand-select").value;
+    const modelSelect=document.getElementById("model-select");
+    modelSelect.innerHTML="<option value=''>اختر...</option>";
+    modelSelect.disabled=!val;
+    if(val){
+      database.models[val].forEach(m=>{
+        modelSelect.innerHTML+=`<option value="${m}">${m}</option>`;
+      });
+    }
+    displayParts();
+  });
+
+  document.getElementById("model-select").addEventListener("change",displayParts);
+
+  // دالة عرض نتائج البحث (باسم السيارة)
+  function displayParts(){
+    const selectedCountry = document.getElementById("country-select").value;
+    const selectedBrand = document.getElementById("brand-select").value;
+    const selectedModel = document.getElementById("model-select").value;
+
+    let filteredParts = database.parts.filter(p => {
+      const matchModel = selectedModel === '' || p.model === selectedModel;
+      const matchBrand = selectedBrand === '' || p.brand === selectedBrand;
+      
+      let matchCountry = selectedCountry === '';
+      if (selectedCountry !== '' && database.brands[selectedCountry]) {
+        matchCountry = database.brands[selectedCountry].includes(p.brand);
+      }
+      return matchModel && matchBrand && matchCountry;
+    });
+
+    const list=document.getElementById("parts-list");
+    list.innerHTML="";
+    document.getElementById("no-parts-message").classList.add("hidden");
+    
+    if(!filteredParts.length){
+      document.getElementById("no-parts-message").classList.remove("hidden");
+      return;
+    }
+    
+    filteredParts.forEach(p=>{
+      const partIndex = database.parts.indexOf(p);
+      list.innerHTML+=`
+        <div class="bg-card rounded-xl shadow-lg card-hover p-4 border border-gray-700">
+          <img src="${p.image}" class="w-full h-40 object-cover rounded-lg" onerror="this.src='https://placehold.co/300x200/4b5563/ffffff?text=${encodeURIComponent(p.name)}'">
+          <h4 class="mt-4 font-bold text-xl text-blue-300">${p.name}</h4>
+          <p class="text-red-400 font-bold text-lg">${p.price} جنيه</p>
+          <p class="text-gray-400 mt-2">ماركة: ${p.brand}, موديل: ${p.model}</p>
+          <button onclick='openOrderModal(${partIndex}, "search")' class="mt-4 bg-gradient-to-r from-blue-600 to-cyan-600 text-white w-full py-2 rounded-lg hover:from-blue-700 hover:to-cyan-700 transition-colors shadow-md">طلب</button>
+        </div>`;
+    });
+  }
+
+  // معالجة البحث باسم القطعة في الكتالوج
+  document.getElementById("part-search-input").addEventListener("input", displayAllParts);
+
+  // دالة عرض كل القطع في صفحة الكتالوج
+  function displayAllParts() {
+    const searchTerm = document.getElementById("part-search-input").value.trim().toLowerCase();
+    const list = document.getElementById("all-parts-list");
+    list.innerHTML = "";
+    document.getElementById("no-parts-catalog-message").classList.add("hidden");
+
+    let filteredParts = database.parts;
+    if (searchTerm) {
+        filteredParts = database.parts.filter(p => p.name.toLowerCase().includes(searchTerm));
+    }
+
+    if (filteredParts.length === 0) {
+      document.getElementById("no-parts-catalog-message").classList.remove("hidden");
+      return;
+    }
+    filteredParts.forEach((p, index) => {
+      let orderButtonHtml = '';
+      let adminButtonsHtml = '';
+      if (!isAdmin) {
+        orderButtonHtml = `<button onclick='openOrderModal(${index}, "catalog")' class="mt-4 bg-gradient-to-r from-blue-600 to-cyan-600 text-white w-full py-2 rounded-lg hover:from-blue-700 hover:to-cyan-700 transition-colors shadow-md">طلب</button>`;
+      } else {
+        // زر الحذف للمدير فقط
+        adminButtonsHtml = `<button onclick='deletePart(${index})' class="mt-4 bg-red-600 text-white w-full py-2 rounded-lg hover:bg-red-700 transition-colors shadow-md">حذف</button>`;
+      }
+
+      list.innerHTML += `
+        <div class="bg-card rounded-xl shadow-lg card-hover p-4 border border-gray-700">
+          <img src="${p.image}" class="w-full h-40 object-cover rounded-lg" onerror="this.src='https://placehold.co/300x200/4b5563/ffffff?text=${encodeURIComponent(p.name)}'">
+          <h4 class="mt-4 font-bold text-xl text-blue-300">${p.name}</h4>
+          <p class="text-gray-400">ماركة: ${p.brand}, موديل: ${p.model}</p>
+          <p class="text-red-400 font-bold text-lg">${p.price} جنيه</p>
+          <button onclick="openDescriptionModal(${index})" class="mt-2 text-gray-400 text-sm hover:underline">عرض الوصف</button>
+          ${orderButtonHtml}
+          ${adminButtonsHtml}
+        </div>`;
+    });
+  }
+
+  // دالة حذف قطعة (جديدة)
+  function deletePart(index) {
+    if (confirm("هل أنت متأكد من حذف هذه القطعة؟")) {
+      database.parts.splice(index, 1);
+      showToast("تم حذف القطعة بنجاح", "success");
+      displayAllParts(); // إعادة عرض القائمة
+    }
+  }
+
+
+  // *** الدوال الجديدة لصفحة المدير ***
+
+  // ملء قائمة الماركات في صفحة المدير
+  const adminCountrySelect = document.getElementById("admin-country");
+  const adminBrandSelect = document.getElementById("admin-brand-select");
+  const adminBrandInput = document.getElementById("admin-brand-input");
+  const adminModelSelect = document.getElementById("admin-model-select");
+  const adminModelInput = document.getElementById("admin-model-input");
+
+  adminCountrySelect.addEventListener("change", () => {
+      const countryKey = adminCountrySelect.value;
+      
+      adminBrandSelect.innerHTML = "<option value=''>اختر...</option>";
+      adminModelSelect.innerHTML = "<option value=''>اختر...</option>";
+
+      adminBrandSelect.disabled = !countryKey;
+      adminModelSelect.disabled = true;
+      adminBrandInput.classList.add("hidden");
+      adminModelInput.classList.add("hidden");
+
+      if (countryKey) {
+          database.brands[countryKey].forEach(brand => {
+              adminBrandSelect.innerHTML += `<option value="${brand}">${brand}</option>`;
+          });
+          adminBrandSelect.innerHTML += `<option value="other">أخرى...</option>`;
+      }
+  });
+
+  // معالجة تغيير الماركة في صفحة المدير
+  adminBrandSelect.addEventListener("change", () => {
+      const brandName = adminBrandSelect.value;
+      adminModelSelect.innerHTML = "<option value=''>اختر...</option>";
+      adminModelInput.classList.add("hidden");
+      
+      if (brandName === "other") {
+          adminBrandSelect.classList.add("hidden");
+          adminBrandInput.classList.remove("hidden");
+          adminModelSelect.disabled = false;
+          adminModelSelect.innerHTML += `<option value="other">أخرى...</option>`;
+          adminBrandInput.focus();
+      } else if (brandName) {
+          adminModelSelect.disabled = false;
+          if(database.models[brandName]){
+            database.models[brandName].forEach(model => {
+              adminModelSelect.innerHTML += `<option value="${model}">${model}</option>`;
+            });
+          }
+          adminModelSelect.innerHTML += `<option value="other">أخرى...</option>`;
+      } else {
+          adminModelSelect.disabled = true;
+      }
+  });
+
+  // معالجة اختيار "أخرى" في قائمة الموديلات
+  adminModelSelect.addEventListener("change", () => {
+    const modelName = adminModelSelect.value;
+    if (modelName === "other") {
+        adminModelSelect.classList.add("hidden");
+        adminModelInput.classList.remove("hidden");
+        adminModelInput.focus();
+    }
+  });
+
+
+  // دالة إضافة قطعة جديدة
+  document.getElementById("add-part-form").addEventListener("submit",e=>{
+    e.preventDefault();
+    
+    let brand = adminBrandSelect.value;
+    if (adminBrandSelect.value === "other") {
+      brand = adminBrandInput.value.trim();
+    }
+    
+    let model = adminModelSelect.value;
+    if (adminModelSelect.value === "other") {
+      model = adminModelInput.value.trim();
+    }
+
+    const country = adminCountrySelect.value.trim();
+    const name=document.getElementById("admin-part-name").value.trim();
+    const description = document.getElementById("admin-part-description").value.trim();
+    const price=parseFloat(document.getElementById("admin-part-price").value);
+    const imageInput=document.getElementById("admin-part-image").files[0];
+
+    if(!country || !brand||!model||!name||!description||isNaN(price)) {
+      showToast("اكمل جميع البيانات المطلوبة.", 'error');
+      return;
+    }
+
+    let imageURL=`https://placehold.co/300x200/4b5563/ffffff?text=${encodeURIComponent(name)}'`;
+    if(imageInput) imageURL=URL.createObjectURL(imageInput);
+    database.parts.push({country, brand, model, name, description, price, image:imageURL});
+    showToast("✅ تمت الإضافة بنجاح!");
+    e.target.reset();
+    
+    // إعادة ضبط القوائم بعد الإضافة
+    adminCountrySelect.value = "";
+    adminBrandSelect.value = "";
+    adminBrandSelect.disabled = true;
+    adminBrandSelect.classList.remove("hidden");
+    adminBrandInput.classList.add("hidden");
+    adminModelSelect.value = "";
+    adminModelSelect.disabled = true;
+    adminModelSelect.classList.remove("hidden");
+    adminModelInput.classList.add("hidden");
+    
+    // الانتقال إلى الكتالوج بعد الإضافة
+    togglePage("all-parts-page");
+  });
+
+  // دالة جديدة لإعادة ضبط حقول الإضافة
+  function resetAdminForm() {
+      // إعادة ضبط جميع حقول النموذج
+      document.getElementById("add-part-form").reset();
+      
+      // إعادة ضبط القوائم المنسدلة
+      document.getElementById("admin-country").value = "";
+      adminBrandSelect.innerHTML = "<option value=''>اختر...</option>";
+      adminBrandSelect.disabled = true;
+      adminBrandSelect.classList.remove("hidden");
+      adminBrandInput.classList.add("hidden");
+      adminModelSelect.innerHTML = "<option value=''>اختر...</option>";
+      adminModelSelect.disabled = true;
+      adminModelSelect.classList.remove("hidden");
+      adminModelInput.classList.add("hidden");
+
+      showToast("تم إعادة ضبط جميع الحقول.", 'success');
+  }
+
+  // دوال نافذة الطلب
+  let currentPartIndex = null;
+  let orderSource = null;
+
+  function openOrderModal(idx, source) {
+    currentPartIndex = idx;
+    orderSource = source;
+    document.getElementById("order-modal").classList.remove("hidden");
+  }
+
+  function closeOrderModal() {
+    document.getElementById("order-modal").classList.add("hidden");
+    document.getElementById("buyer-name").value = '';
+    document.getElementById("buyer-phone").value = '';
+    document.getElementById("buyer-address").value = '';
+  }
+
+  function confirmOrder() {
+    const name = document.getElementById("buyer-name").value.trim();
+    const phone = document.getElementById("buyer-phone").value.trim();
+    const address = document.getElementById("buyer-address").value.trim();
+
+    if (!name || !phone || !address) {
+      showToast("اكمل جميع بيانات الطلب.", 'error');
+      return;
+    }
+
+    const part = database.parts[currentPartIndex];
+    let status;
+    if (orderSource === "catalog") {
+        status = "Confirmed";
+    } else {
+        status = "Pending";
+    }
+    
+    database.orders.push({...part, buyerName: name, buyerPhone: phone, buyerAddress: address, desc: "", managerComment: "", managerPrice: part.price || 0, status: status});
+    closeOrderModal();
+    showToast("تم تسجيل طلبك بنجاح ✅");
+  }
+
+  // دالة عرض الطلبات
+  function displayOrders(){
+    const list=document.getElementById("orders-list");
+    list.innerHTML="";
+    const activeOrders = database.orders.filter(o => o.status !== 'Cancelled');
+    
+    const pendingOrders = activeOrders.filter(o => o.status === 'Pending');
+    const confirmedOrders = activeOrders.filter(o => o.status === 'Confirmed');
+
+    if(!activeOrders.length){
+      list.innerHTML="<p class='text-center text-gray-500 text-lg mt-4'>لا توجد طلبات بعد.</p>";
+      return;
+    }
+
+    if (isAdmin) {
+        list.innerHTML += `<h3 class="text-2xl font-bold text-yellow-400 my-4">طلبات معلقة تحتاج إلى تسعير</h3>`;
+        if (pendingOrders.length === 0) {
+            list.innerHTML += `<p class="text-center text-gray-500">لا توجد طلبات معلقة.</p>`;
+        }
+        pendingOrders.forEach((o, index) => {
+            const originalIndex = database.orders.indexOf(o);
+            list.innerHTML += `
+                <div class="bg-card p-6 rounded-xl shadow-lg border border-gray-700 flex flex-col md:flex-row items-center space-y-4 md:space-y-0 md:space-x-6 md:space-x-reverse">
+                    ${o.image ? `<img src="${o.image}" class="w-24 h-24 object-cover rounded-lg">` : ''}
+                    <div class="flex-grow text-center md:text-right">
+                        <h4 class="font-bold text-xl text-blue-300">${o.name}</h4>
+                        <p class="text-white text-md">الاسم: ${o.buyerName}</p>
+                        <p class="text-white text-md">الهاتف: ${o.buyerPhone}</p>
+                        <p class="text-white text-md">العنوان: ${o.buyerAddress}</p>
+                        ${o.desc ? `<p class="text-gray-400">📄 الوصف: ${o.desc}</p>` : ''}
+                        ${o.description ? `<p class="text-gray-400">📄 وصف القطعة: ${o.description}</p>` : ''}
+                    </div>
+                    <div class="mt-4 md:mt-0 w-full md:w-auto flex-grow space-y-2">
+                        <input id="manager-price-${originalIndex}" type="number" placeholder="أضف السعر" value="${o.managerPrice > 0 ? o.managerPrice : ''}" class="w-full p-2 rounded-lg bg-gray-800 text-gray-300 focus:outline-none focus:ring-2 focus:ring-yellow-500">
+                        <textarea id="manager-comment-${originalIndex}" class="w-full p-2 rounded-lg bg-gray-800 text-gray-300 focus:outline-none focus:ring-2 focus:ring-yellow-500" placeholder="اكتب تعليق للمشتري...">${o.managerComment || ''}</textarea>
+                        <button onclick="submitManagerComment(${originalIndex})" class="w-full bg-yellow-600 text-white font-bold py-2 rounded-lg hover:bg-yellow-700 transition-colors">إرسال</button>
+                    </div>
+                </div>
+            `;
+        });
+        
+        list.innerHTML += `<h3 class="text-2xl font-bold text-green-400 my-4">طلبات تم تأكيدها</h3>`;
+        if (confirmedOrders.length === 0) {
+            list.innerHTML += `<p class="text-center text-gray-500">لا توجد طلبات مؤكدة.</p>`;
+        }
+        confirmedOrders.forEach((o, index) => {
+            const originalIndex = database.orders.indexOf(o);
+            list.innerHTML += `
+                <div class="bg-card p-6 rounded-xl shadow-lg border border-gray-700 flex flex-col md:flex-row items-center space-y-4 md:space-y-0 md:space-x-6 md:space-x-reverse">
+                    ${o.image ? `<img src="${o.image}" class="w-24 h-24 object-cover rounded-lg">` : ''}
+                    <div class="flex-grow text-center md:text-right">
+                        <h4 class="font-bold text-xl text-green-300">${o.name}</h4>
+                        <p class="text-white text-md">الاسم: ${o.buyerName}</p>
+                        <p class="text-white text-md">الهاتف: ${o.buyerPhone}</p>
+                        <p class="text-white text-md">العنوان: ${o.buyerAddress}</p>
+                        ${o.desc ? `<p class="text-gray-400">📄 الوصف: ${o.desc}</p>` : ''}
+                        ${o.description ? `<p class="text-gray-400">📄 وصف القطعة: ${o.description}</p>` : ''}
+                        <p class="text-red-400 font-bold text-lg mt-2">السعر: ${o.managerPrice} جنيه</p>
+                        <p class="text-green-400 font-bold mt-2">✅ تم تأكيد الطلب</p>
+                    </div>
+                    <div class="mt-4 md:mt-0 w-full md:w-auto flex-grow space-y-2">
+                        <textarea id="manager-comment-confirmed-${originalIndex}" class="w-full p-2 rounded-lg bg-gray-800 text-gray-300 focus:outline-none focus:ring-2 focus:ring-yellow-500" placeholder="اكتب تعليق للمشتري...">${o.managerComment || ''}</textarea>
+                        <button onclick="submitManagerCommentForConfirmed(${originalIndex}, 'manager-comment-confirmed-${originalIndex}')" class="w-full bg-yellow-600 text-white font-bold py-2 rounded-lg hover:bg-yellow-700 transition-colors">إرسال تعليق</button>
+                    </div>
+                </div>
+            `;
+        });
+    } else { // واجهة المشتري
+        database.orders.forEach((o, index) => {
+            const originalIndex = database.orders.indexOf(o);
+            let orderHtml = `
+                <div class="bg-card p-6 rounded-xl shadow-lg border border-gray-700 flex flex-col md:flex-row items-center space-y-4 md:space-y-0 md:space-x-6 md:space-x-reverse">
+                    ${o.image ? `<img src="${o.image}" class="w-24 h-24 object-cover rounded-lg">` : ''}
+                    <div class="flex-grow text-center md:text-right">
+                        <h4 class="font-bold text-xl text-blue-300">${o.name}</h4>
+                        <p class="text-red-400 font-bold text-lg">السعر: ${o.managerPrice || 'غير محدد'} جنيه</p>
+                        ${o.desc ? `<p class="text-gray-400">📄 الوصف: ${o.desc}</p>` : ''}
+                        ${o.description ? `<p class="text-gray-400">📄 وصف القطعة: ${o.description}</p>` : ''}
+                        ${o.managerComment ? `<p class="text-yellow-400 mt-2 p-2 bg-gray-800 rounded-lg">💬 تعليق المدير: ${o.managerComment}</p>` : ''}
+                    </div>
+            `;
+            if (o.status === 'Pending') {
+                orderHtml += `
+                    <div class="mt-4 md:mt-0 flex-grow text-center">
+                        <p class="text-cyan-400 mt-4 font-bold">هل تريد تأكيد الطلب؟</p>
+                        <div class="flex space-x-2 space-x-reverse mt-2">
+                            <button onclick='confirmOrderFromBuyer(${originalIndex})' class="flex-1 bg-green-600 text-white font-bold py-2 rounded-lg hover:bg-green-700 transition-colors">تأكيد الطلب</button>
+                            <button onclick='cancelOrderFromBuyer(${originalIndex})' class="flex-1 bg-red-600 text-white font-bold py-2 rounded-lg hover:bg-red-700 transition-colors">إلغاء الطلب</button>
+                        </div>
+                    </div>
+                `;
+            } else if (o.status === 'Confirmed') {
+                orderHtml += `
+                    <div class="mt-4 md:mt-0 flex-grow text-center">
+                        <p class="text-green-400 mt-4 font-bold">✅ تم تأكيد طلبك.</p>
+                        <button onclick='cancelOrderFromBuyer(${originalIndex})' class="mt-2 bg-red-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-700 transition-colors">إلغاء الطلب</button>
+                    </div>
+                `;
+            }
+            orderHtml += `</div>`;
+            list.innerHTML += orderHtml;
+        });
+    }
+  }
+
+  // دالة لإرسال تعليق المدير والسعر
+  function submitManagerComment(orderIndex) {
+      const commentInput = document.getElementById(`manager-comment-${orderIndex}`);
+      const priceInput = document.getElementById(`manager-price-${orderIndex}`);
+      const comment = commentInput.value.trim();
+      const price = parseFloat(priceInput.value);
+
+      if (!comment || isNaN(price) || price <= 0) {
+          showToast("يجب إضافة تعليق وسعر صالح.", 'error');
+          return;
+      }
+
+      database.orders[orderIndex].managerComment = comment;
+      database.orders[orderIndex].managerPrice = price;
+      showToast("تم إرسال التعليق والسعر بنجاح ✅");
+      displayOrders();
+  }
+
+  // دالة لإرسال تعليق المدير على طلب مؤكد
+  function submitManagerCommentForConfirmed(orderIndex, inputId) {
+      const commentInput = document.getElementById(inputId);
+      const comment = commentInput.value.trim();
+      if (!comment) {
+          showToast("يجب إضافة تعليق.", 'error');
+          return;
+      }
+      database.orders[orderIndex].managerComment = comment;
+      showToast("تم إرسال التعليق بنجاح ✅");
+      displayOrders();
+  }
+
+  // دوال تأكيد وإلغاء الطلب من المشتري
+  function confirmOrderFromBuyer(orderIndex) {
+    database.orders[orderIndex].status = 'Confirmed';
+    showToast("تم تأكيد طلبك بنجاح ✅");
+    displayOrders();
+  }
+  
+  function cancelOrderFromBuyer(orderIndex) {
+    database.orders[orderIndex].status = 'Cancelled';
+    showToast("تم إلغاء الطلب بنجاح.", 'error');
+    displayOrders();
+  }
+
+  /* طلب قطعة غير متوفرة */
+  function openCustomRequestModal(){
+    document.getElementById("custom-request-modal").classList.remove("hidden");
+  }
+  function closeCustomRequestModal(){
+    document.getElementById("custom-request-modal").classList.add("hidden");
+  }
+  function submitCustomRequest(){
+    const name=document.getElementById("custom-name").value.trim();
+    const phone=document.getElementById("custom-phone").value.trim();
+    const desc=document.getElementById("custom-desc").value.trim();
+    const imageInput=document.getElementById("custom-image").files[0];
+
+    if(!name||!phone||!desc) {
+      showToast("اكمل جميع بيانات الطلب.", 'error');
+      return;
+    }
+    let imageURL="";
+    if(imageInput) imageURL=URL.createObjectURL(imageInput);
+    database.orders.push({name:"قطعة غير متوفرة",price:"-",desc,buyerName:name,buyerPhone:phone,buyerAddress:"",image:imageURL, managerComment: "", managerPrice: 0, status: "Pending"});
+    closeCustomRequestModal();
+    showToast("تم إرسال طلبك وسيتم التواصل معك ✅");
+    document.getElementById("custom-name").value = '';
+    document.getElementById("custom-phone").value = '';
+    document.getElementById("custom-desc").value = '';
+    document.getElementById("custom-image").value = '';
+  }
+
+  // دوال نافذة عرض الوصف
+  function openDescriptionModal(idx) {
+    const part = database.parts[idx];
+    document.getElementById('description-modal-title').textContent = part.name;
+    document.getElementById('description-modal-text').textContent = part.description || "لا يوجد وصف لهذا المنتج.";
+    document.getElementById('description-modal').classList.remove('hidden');
+  }
+
+  function closeDescriptionModal() {
+    document.getElementById('description-modal').classList.add('hidden');
+  }
+
+  // دالة العودة للأعلى
+  function scrollToTop() {
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth'
+    });
+  }
+
+  // تهيئة الواجهة عند التحميل
+  window.onload = function() {
+    updateUI();
+    togglePage("search-page");
+  };
+</script>
+</body>
+</html>
